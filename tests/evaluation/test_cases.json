@@ -1,0 +1,335 @@
+{
+  "description": "文档模板生成 Agent 评估测试用例集 — 覆盖常见中文学术论文/公文排版场景",
+  "version": "1.0.0",
+  "test_cases": [
+    {
+      "id": "eval-001",
+      "name": "标准学术论文格式",
+      "input_text": "标题黑体三号加粗居中，段前12pt段后6pt。正文宋体小四，1.5倍行距，首行缩进2字符。页边距上下2.54cm，左右3.18cm。一级标题用第一章编号。参考文献宋体五号悬挂缩进。",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 12,
+          "line_spacing": 1.5,
+          "first_line_indent_cm": 0.74
+        },
+        "heading1": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 16,
+          "bold": true,
+          "alignment": "CENTER",
+          "space_before_pt": 12,
+          "space_after_pt": 6
+        },
+        "page_setup": {
+          "top_margin_cm": 2.54,
+          "bottom_margin_cm": 2.54,
+          "left_margin_cm": 3.18,
+          "right_margin_cm": 3.18
+        }
+      }
+    },
+    {
+      "id": "eval-002",
+      "name": "公文格式 GB/T 9704",
+      "input_text": "公文标准格式：页边距上3.7cm下3.5cm左2.8cm右2.6cm，正文仿宋三号16pt，标题小标宋简体二号22pt居中",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "仿宋",
+          "size_pt": 16
+        },
+        "heading1": {
+          "font_name_east_asian": "仿宋",
+          "size_pt": 22,
+          "alignment": "CENTER"
+        },
+        "page_setup": {
+          "top_margin_cm": 3.7,
+          "bottom_margin_cm": 3.5,
+          "left_margin_cm": 2.8,
+          "right_margin_cm": 2.6
+        }
+      }
+    },
+    {
+      "id": "eval-003",
+      "name": "三级标题体系",
+      "input_text": "三级标题：一级黑体三号16pt居中，二级黑体小三15pt左对齐，三级黑体四号14pt左对齐。正文宋体小四12pt。",
+      "expected": {
+        "heading1": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 16,
+          "bold": true,
+          "alignment": "CENTER"
+        },
+        "heading2": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 15,
+          "bold": true,
+          "alignment": "LEFT"
+        },
+        "heading3": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 14,
+          "bold": true,
+          "alignment": "LEFT"
+        },
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 12
+        }
+      }
+    },
+    {
+      "id": "eval-004",
+      "name": "三线表格式",
+      "input_text": "表格使用三线表格式：顶线1.5pt粗线，底线1.5pt粗线，栏目线0.75pt细线，无竖线无内横线。表题置于表格上方。",
+      "expected": {
+        "table_style": {
+          "top_line_width_pt": 1.5,
+          "bottom_line_width_pt": 1.5,
+          "header_line_width_pt": 0.75,
+          "no_vertical_lines": true,
+          "no_inner_horizontal_lines": true
+        }
+      }
+    },
+    {
+      "id": "eval-005",
+      "name": "参考文献 GB/T 7714",
+      "input_text": "参考文献按GB/T 7714-2015格式，宋体五号10.5pt，方括号编号，悬挂缩进0.74cm",
+      "expected": {
+        "reference_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 10.5,
+          "hanging_indent_cm": 0.74
+        }
+      }
+    },
+    {
+      "id": "eval-006",
+      "name": "清华大学论文格式",
+      "input_text": "清华大学学位论文格式：左页边距3.0cm右2.5cm，一级标题黑体三号不加粗居中，正文宋体小四",
+      "expected": {
+        "heading1": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 16,
+          "bold": false,
+          "alignment": "CENTER"
+        },
+        "page_setup": {
+          "left_margin_cm": 3.0,
+          "right_margin_cm": 2.5
+        }
+      }
+    },
+    {
+      "id": "eval-007",
+      "name": "浙江大学论文格式",
+      "input_text": "浙大论文格式：正文1.5倍行距宋体小四，参考文献宋体小五号9pt",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 12,
+          "line_spacing": 1.5
+        },
+        "reference_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 9
+        }
+      }
+    },
+    {
+      "id": "eval-008",
+      "name": "单一样式修改",
+      "input_text": "正文改成宋体四号14pt，2倍行距，其他用默认",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 14,
+          "line_spacing": 2.0
+        }
+      }
+    },
+    {
+      "id": "eval-009",
+      "name": "中英文混排字体",
+      "input_text": "中文宋体小四，英文Times New Roman，正文1.25倍行距，两端对齐",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "font_name_ascii": "Times New Roman",
+          "size_pt": 12,
+          "line_spacing": 1.25,
+          "alignment": "JUSTIFY"
+        }
+      }
+    },
+    {
+      "id": "eval-010",
+      "name": "页眉页脚设置",
+      "input_text": "页眉显示论文标题，宋体小五号9pt，加0.5pt下划线。页码底部居中阿拉伯数字，首页不显示页码。",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体"
+        },
+        "header_footer": {
+          "header_enabled": true,
+          "footer_enabled": true,
+          "page_number_position": "CENTER",
+          "first_page_different": true
+        }
+      }
+    },
+    {
+      "id": "eval-011",
+      "name": "公式编号格式",
+      "input_text": "公式居中，编号(1-1)格式右对齐。正文宋体小四，变量斜体。",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 12
+        }
+      }
+    },
+    {
+      "id": "eval-012",
+      "name": "部分指定-仅标题",
+      "input_text": "一级标题黑体二号22pt。",
+      "expected": {
+        "heading1": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 22,
+          "bold": true
+        }
+      }
+    },
+    {
+      "id": "eval-013",
+      "name": "学位论文综合格式",
+      "input_text": "学位论文格式：一级标题黑体三号加粗居中段前12pt段后6pt，二级标题黑体小三加粗左对齐段前6pt段后3pt，三级标题黑体四号加粗左对齐，正文宋体小四1.5倍行距首行缩进0.74cm，页边距上2.54cm下2.54cm左3.18cm右3.18cm，三线表，参考文献GB/T 7714宋体五号悬挂缩进0.74cm",
+      "expected": {
+        "heading1": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 16,
+          "bold": true,
+          "alignment": "CENTER"
+        },
+        "heading2": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 15,
+          "bold": true,
+          "alignment": "LEFT"
+        },
+        "heading3": {
+          "font_name_east_asian": "黑体",
+          "size_pt": 14,
+          "bold": true
+        },
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 12,
+          "first_line_indent_cm": 0.74,
+          "line_spacing": 1.5
+        },
+        "reference_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 10.5,
+          "hanging_indent_cm": 0.74
+        },
+        "page_setup": {
+          "top_margin_cm": 2.54,
+          "bottom_margin_cm": 2.54,
+          "left_margin_cm": 3.18,
+          "right_margin_cm": 3.18
+        }
+      }
+    },
+    {
+      "id": "eval-014",
+      "name": "字号对照验证-三号16pt",
+      "input_text": "标题三号字，正文小四号字",
+      "expected": {
+        "heading1": {
+          "size_pt": 16
+        },
+        "normal_style": {
+          "size_pt": 12
+        }
+      }
+    },
+    {
+      "id": "eval-015",
+      "name": "字号对照验证-四号14pt",
+      "input_text": "正文四号字14pt，标题小二18pt",
+      "expected": {
+        "normal_style": {
+          "size_pt": 14
+        },
+        "heading1": {
+          "size_pt": 18
+        }
+      }
+    },
+    {
+      "id": "eval-016",
+      "name": "A4纸张设置",
+      "input_text": "A4纸，页边距上下2.54cm左右3cm",
+      "expected": {
+        "page_setup": {
+          "paper_width_cm": 21.0,
+          "paper_height_cm": 29.7,
+          "top_margin_cm": 2.54,
+          "bottom_margin_cm": 2.54,
+          "left_margin_cm": 3.0,
+          "right_margin_cm": 3.0
+        }
+      }
+    },
+    {
+      "id": "eval-017",
+      "name": "横向纸张",
+      "input_text": "横向A4纸，正文宋体小四",
+      "expected": {
+        "normal_style": {
+          "font_name_east_asian": "宋体",
+          "size_pt": 12
+        },
+        "page_setup": {
+          "orientation": "LANDSCAPE"
+        }
+      }
+    },
+    {
+      "id": "eval-018",
+      "name": "四级标题体系",
+      "input_text": "四级标题全部黑体：一级三号16pt居中，二级小三15pt，三级四号14pt，四级小四12pt不加粗。正文宋体小四。",
+      "expected": {
+        "heading1": {"size_pt": 16, "font_name_east_asian": "黑体", "alignment": "CENTER"},
+        "heading2": {"size_pt": 15, "font_name_east_asian": "黑体"},
+        "heading3": {"size_pt": 14, "font_name_east_asian": "黑体"},
+        "heading4": {"size_pt": 12, "font_name_east_asian": "黑体", "bold": false}
+      }
+    },
+    {
+      "id": "eval-019",
+      "name": "中文编号格式",
+      "input_text": "一级标题用'第一章、第二章'编号，二级标题用'第一节、第二节'编号。正文宋体小四",
+      "expected": {
+        "heading1": {
+          "numbering": {"num_format": "chineseCounting"}
+        }
+      }
+    },
+    {
+      "id": "eval-020",
+      "name": "阿拉伯数字编号格式",
+      "input_text": "标题用1. 2. 3.编号，二级标题用1.1 1.2编号。正文宋体小四。",
+      "expected": {
+        "heading1": {
+          "numbering": {"num_format": "decimal"}
+        }
+      }
+    }
+  ]
+}
