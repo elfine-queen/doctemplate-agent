@@ -27,6 +27,9 @@ data/chroma/
 .DS_Store
 Thumbs.db
 
+# 需求文档
+agent需求文档.txt
+
 # Chainlit
 .chainlit/
 .files/
