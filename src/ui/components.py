@@ -14,7 +14,6 @@ NODE_DISPLAY_NAMES = {
     "parse_docx_heuristic": "正在分析 Word 模板样式...",
     "parse_image": "正在识别图片中的排版信息...",
     "validate_spec": "正在校验排版参数...",
-    "rag_enrich": "正在检索排版规范...",
     "generate_docx": "正在生成 Word 模板...",
     "generate_preview": "正在生成预览文件...",
     "present_to_user": "等待确认...",
@@ -69,10 +68,11 @@ def _to_posix(path_str: str) -> str:
 
 
 async def display_final_results(state: dict):
-    """展示最终交付结果：预览文件（含示例内容）+ 空白模板 + LaTeX。"""
+    """展示最终交付结果：PDF 预览（如有）+ 预览 docx + 空白模板 + LaTeX。"""
     docx_path = state.get("output_docx_path")
     latex_path = state.get("output_latex_path")
     preview_path = state.get("preview_path")
+    preview_pdf_path = state.get("preview_pdf_path")
 
     if not docx_path and not latex_path:
         await cl.Message(content="模板生成完成，但未找到输出文件。").send()
@@ -80,6 +80,20 @@ async def display_final_results(state: dict):
 
     elements = []
     content_lines = ["## 模板交付完成\n"]
+
+    # PDF 预览（可直接在聊天中查看排版效果）
+    if preview_pdf_path:
+        pdf_name = Path(preview_pdf_path).name
+        elements.append(
+            cl.File(
+                path=_to_posix(str(preview_pdf_path)),
+                name=pdf_name,
+                display="side",
+                mime="application/pdf",
+            )
+        )
+        content_lines.append(f"**PDF 排版预览**：`{pdf_name}`")
+        content_lines.append("> 可直接在浏览器中查看各级标题、正文、三线表的实际排版效果。")
 
     # 预览文件（含示例内容，用户可直接打开查看样式效果）
     if preview_path:
@@ -94,7 +108,8 @@ async def display_final_results(state: dict):
             )
         )
         content_lines.append(f"**预览文件（含示例内容）**：`{preview_name}`")
-        content_lines.append("> 打开后可直观查看各级标题和正文的排版效果。")
+        if not preview_pdf_path:
+            content_lines.append("> 打开后可直观查看各级标题和正文的排版效果。")
 
     # 空白模板
     if docx_path:

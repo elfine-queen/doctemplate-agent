@@ -1,6 +1,7 @@
 """ChromaDB 向量存储 — 初始化、文档入库、collection 管理。"""
 
 import logging
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -15,7 +16,6 @@ from src.rag.embedding import CharNGramEmbeddingFunction
 logger = logging.getLogger(__name__)
 
 COLLECTION_NAME = "typesetting_standards"
-EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 
 # 全局单例
 _client: Optional[chromadb.PersistentClient] = None
@@ -26,34 +26,25 @@ _embedding_fn = None
 def _get_embedding_function():
     """获取嵌入函数。
 
-    优先级：sentence-transformers 多语言模型 > ONNX 模型 > 纯 Python 字符 N-gram。
+    默认使用纯 Python 字符 N-gram 嵌入（离线、零下载、对中文排版术语区分度好）。
+    设置 RAG_EMBEDDING=sentence-transformers 可切换为多语言神经嵌入模型
+    （首次使用需下载模型，需要 sentence-transformers + PyTorch）。
     """
     global _embedding_fn
     if _embedding_fn is not None:
         return _embedding_fn
 
-    # 1. 尝试使用多语言嵌入模型（需要 sentence-transformers + PyTorch）
-    try:
-        _embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name="paraphrase-multilingual-MiniLM-L12-v2",
-        )
-        # 做一个简单调用测试，确保模型确实可以运行
-        _embedding_fn(["测试"])
-        logger.info("使用多语言嵌入模型: paraphrase-multilingual-MiniLM-L12-v2")
-        return _embedding_fn
-    except Exception as e:
-        logger.warning("多语言嵌入模型不可用 (%s)", e)
+    if os.getenv("RAG_EMBEDDING", "").lower() == "sentence-transformers":
+        try:
+            _embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
+                model_name="paraphrase-multilingual-MiniLM-L12-v2",
+            )
+            _embedding_fn(["测试"])
+            logger.info("使用多语言嵌入模型: paraphrase-multilingual-MiniLM-L12-v2")
+            return _embedding_fn
+        except Exception as e:
+            logger.warning("多语言嵌入模型不可用 (%s)，降级到字符 N-gram 嵌入", e)
 
-    # 2. 降级：使用 ChromaDB 内置的 ONNX 嵌入模型
-    try:
-        _embedding_fn = embedding_functions.DefaultEmbeddingFunction()
-        _embedding_fn(["测试"])
-        logger.info("使用默认 ONNX 嵌入模型: %s", EMBEDDING_MODEL)
-        return _embedding_fn
-    except Exception as e:
-        logger.warning("ONNX 嵌入模型不可用 (%s)，降级到纯 Python 字符 N-gram 嵌入", e)
-
-    # 3. 最终降级：纯 Python 字符 N-gram 嵌入（无任何 ML 依赖）
     _embedding_fn = CharNGramEmbeddingFunction()
     logger.info("使用纯 Python 字符 N-gram 嵌入（维度: %d）", _embedding_fn._dim)
     return _embedding_fn
@@ -153,6 +144,19 @@ def ingest_knowledge_base(knowledge_dir: Optional[str] = None, force: bool = Fal
 
     logger.info("知识库入库完成，共 %d 个文本块", len(texts))
     return len(texts)
+
+
+def ensure_knowledge_ingested() -> int:
+    """确保知识库已入库：collection 为空时自动执行首次入库。
+
+    Returns:
+        collection 中的记录数
+    """
+    collection = get_collection()
+    count = collection.count()
+    if count == 0:
+        count = ingest_knowledge_base()
+    return count
 
 
 def get_collection_stats() -> dict:

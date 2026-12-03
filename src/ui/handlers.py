@@ -8,20 +8,9 @@ from typing import Optional
 
 import chainlit as cl
 from src.graph.state import AgentState
-from src.config import OUTPUT_DIR
+from src.config import OUTPUT_DIR, MAX_VALIDATION_RETRIES, MAX_FEEDBACK_ROUNDS
 
 logger = logging.getLogger(__name__)
-
-# MIME 类型 → input_mode 映射
-MIME_TO_MODE = {
-    "application/pdf": "pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-    "application/msword": "docx",
-    "image/png": "image",
-    "image/jpeg": "image",
-    "image/bmp": "image",
-    "image/webp": "image",
-}
 
 
 def build_initial_state(
@@ -30,29 +19,24 @@ def build_initial_state(
     file_mime: Optional[str] = None,
     thread_id: Optional[str] = None,
 ) -> AgentState:
-    """根据用户输入构建初始 AgentState。"""
-    session_id = thread_id or str(uuid.uuid4())  # AgentState 中 session_id 是 str 类型
+    """根据用户输入构建初始 AgentState。
 
-    if file_path:
-        input_mode = MIME_TO_MODE.get(file_mime or "", "text")
-        uploaded_paths = [file_path]
-        user_text = input_text
-    else:
-        input_mode = "text"
-        uploaded_paths = []
-        user_text = input_text
+    input_mode 统一由 classify_input 节点按文件扩展名判定，此处不重复映射。
+    """
+    session_id = thread_id or str(uuid.uuid4())
+    uploaded_paths = [file_path] if file_path else []
 
     logger.info(
-        f"构建初始状态: session={session_id}, mode={input_mode}, "
-        f"text={user_text[:50] if user_text else ''}, files={uploaded_paths}"
+        f"构建初始状态: session={session_id}, "
+        f"text={input_text[:50] if input_text else ''}, files={uploaded_paths}"
     )
 
     return {
         "messages": [],
         "session_id": session_id,
         "user_id": None,
-        "input_mode": input_mode,
-        "user_input_text": user_text,
+        "input_mode": "text",  # 占位，classify_input 节点会按文件扩展名重判
+        "user_input_text": input_text,
         "uploaded_file_paths": uploaded_paths,
         "extracted_text": None,
         "parsed_styles_dict": None,
@@ -60,11 +44,12 @@ def build_initial_state(
         "validated_spec": None,
         "validation_errors": [],
         "retry_count": 0,
-        "max_retries": 3,
+        "max_retries": MAX_VALIDATION_RETRIES,
         "rag_context": None,
         "feedback_round": 0,
-        "max_feedback_rounds": 3,
+        "max_feedback_rounds": MAX_FEEDBACK_ROUNDS,
         "preview_path": None,
+        "preview_pdf_path": None,
         "user_feedback_text": None,
         "output_docx_path": None,
         "output_latex_path": None,

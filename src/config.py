@@ -9,13 +9,6 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
 
-def _require(key: str) -> str:
-    value = os.getenv(key)
-    if not value:
-        raise RuntimeError(f"缺少必要的环境变量: {key}，请在 .env 文件中配置")
-    return value
-
-
 # Anthropic
 ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
 ANTHROPIC_BASE_URL: str = os.getenv("ANTHROPIC_BASE_URL", "")

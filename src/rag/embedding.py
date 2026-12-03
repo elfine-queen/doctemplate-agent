@@ -28,6 +28,11 @@ class CharNGramEmbeddingFunction(EmbeddingFunction):
     def __init__(self, dim: int = EMBEDDING_DIM):
         self._dim = dim
 
+    @staticmethod
+    def name() -> str:
+        """ChromaDB 要求的嵌入函数标识。"""
+        return "char-ngram"
+
     def __call__(self, input: Documents) -> Embeddings:
         return [self._embed_one(text) for text in input]
 

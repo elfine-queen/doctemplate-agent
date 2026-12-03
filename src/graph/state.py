@@ -41,6 +41,7 @@ class AgentState(TypedDict):
     feedback_round: int
     max_feedback_rounds: int        # 默认 3
     preview_path: Optional[str]
+    preview_pdf_path: Optional[str]  # 预览 PDF（LibreOffice 转换，可选）
     user_feedback_text: Optional[str]
 
     # ── 输出 ──

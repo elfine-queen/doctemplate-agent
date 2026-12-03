@@ -6,29 +6,32 @@
 """
 
 import argparse
+import asyncio
 import logging
 from pathlib import Path
 
-from src.config import OUTPUT_DIR
+from src.config import (
+    OUTPUT_DIR,
+    MAX_VALIDATION_RETRIES,
+    MAX_FEEDBACK_ROUNDS,
+)
 from src.graph.builder import build_graph
 from src.graph.state import AgentState
-from src.storage.checkpointer import create_checkpointer
-from src.schemas import DocumentTemplateSpec
+from src.storage.checkpointer import create_async_checkpointer
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def run_cli(user_text: str, output_dir: str | None = None) -> dict:
-    """CLI 模式：输入文本描述，输出 Word/LaTeX 模板。"""
-    output = output_dir or OUTPUT_DIR
-    Path(output).mkdir(parents=True, exist_ok=True)
-
-    graph = build_graph()
+async def _run_graph(user_text: str, thread_id: str) -> dict:
+    """异步执行图：SQLite 持久化 checkpointer，支持中断恢复。"""
+    checkpointer = create_async_checkpointer()
+    await checkpointer.setup()
+    graph = build_graph(checkpointer=checkpointer)
 
     initial_state: AgentState = {
         "messages": [],
-        "session_id": "cli-session",
+        "session_id": thread_id,
         "user_id": None,
         "input_mode": "text",
         "user_input_text": user_text,
@@ -39,11 +42,12 @@ def run_cli(user_text: str, output_dir: str | None = None) -> dict:
         "validated_spec": None,
         "validation_errors": [],
         "retry_count": 0,
-        "max_retries": 3,
+        "max_retries": MAX_VALIDATION_RETRIES,
         "rag_context": None,
         "feedback_round": 0,
-        "max_feedback_rounds": 3,
+        "max_feedback_rounds": MAX_FEEDBACK_ROUNDS,
         "preview_path": None,
+        "preview_pdf_path": None,
         "user_feedback_text": None,
         "output_docx_path": None,
         "output_latex_path": None,
@@ -51,11 +55,19 @@ def run_cli(user_text: str, output_dir: str | None = None) -> dict:
         "error_message": None,
     }
 
-    logger.info("开始处理排版要求...")
-    final_state = graph.invoke(
+    return await graph.ainvoke(
         initial_state,
-        {"configurable": {"thread_id": "cli-session", "interactive": False}},
+        {"configurable": {"thread_id": thread_id, "interactive": False}},
     )
+
+
+def run_cli(user_text: str, output_dir: str | None = None) -> dict:
+    """CLI 模式：输入文本描述，输出 Word/LaTeX 模板。"""
+    output = output_dir or OUTPUT_DIR
+    Path(output).mkdir(parents=True, exist_ok=True)
+
+    logger.info("开始处理排版要求...")
+    final_state = asyncio.run(_run_graph(user_text, "cli-session"))
 
     result = {
         "docx_path": final_state.get("output_docx_path"),

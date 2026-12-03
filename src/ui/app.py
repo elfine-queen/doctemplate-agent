@@ -10,7 +10,9 @@ import chainlit as cl
 from langgraph.types import Command
 
 from src.graph.builder import build_graph
-from src.storage.checkpointer import create_memory_checkpointer
+from src.engine.presets import get_preset, list_presets
+from src.storage.checkpointer import create_async_checkpointer
+from src.storage.style_repo import get_style, list_styles
 from src.ui.handlers import (
     build_initial_state,
     save_uploaded_file,
@@ -25,17 +27,113 @@ from src.ui.components import (
 
 logger = logging.getLogger(__name__)
 
-# 全局图实例（共享 checkpointer）
-_graph = build_graph(checkpointer=create_memory_checkpointer())
+# 全局图实例（懒加载，SQLite 持久化 checkpointer，会话可跨重启恢复）
+_graph = None
+
+
+async def _get_graph():
+    global _graph
+    if _graph is None:
+        checkpointer = create_async_checkpointer()
+        await checkpointer.setup()
+        _graph = build_graph(checkpointer=checkpointer)
+    return _graph
 
 
 @cl.on_chat_start
 async def on_chat_start():
-    """会话初始化。"""
+    """会话初始化：欢迎语 + 预设模板/历史样式快捷入口。"""
+    graph = await _get_graph()
     await display_welcome_message()
     thread_id = str(uuid.uuid4())
-    cl.user_session.set("graph", _graph)
+    cl.user_session.set("graph", graph)
     cl.user_session.set("thread_id", thread_id)
+    await _render_quick_start_actions(thread_id)
+
+
+async def _render_quick_start_actions(thread_id: str):
+    """渲染预设模板与历史样式的一键入口按钮。"""
+    actions = [
+        cl.Action(
+            name="use_preset",
+            payload={"name": name},
+            label=f"预设：{name}",
+            description=f"使用{name}预设模板",
+        )
+        for name in list_presets()
+    ]
+
+    try:
+        recent = list_styles(limit=3)
+    except Exception:
+        recent = []
+    for s in recent:
+        actions.append(
+            cl.Action(
+                name="use_style",
+                payload={"style_id": s["id"]},
+                label=f"历史：{s['name'][:12]}",
+                description="从历史样式库继续",
+            )
+        )
+
+    await cl.Message(
+        content="**快捷开始**：一键套用预设模板或最近使用的样式（之后仍可用自然语言微调）：",
+        actions=actions,
+    ).send()
+
+
+async def _run_with_spec(spec, thread_id: str):
+    """用预设/历史 spec 直接启动生成流程（跳过解析，直达校验）。"""
+    graph = cl.user_session.get("graph")
+    config = {"configurable": {"thread_id": thread_id, "interactive": True}}
+
+    initial_state = build_initial_state(
+        input_text=f"使用模板：{spec.source_description}",
+        thread_id=thread_id,
+    )
+    initial_state["validated_spec"] = spec
+    initial_state["raw_spec_dict"] = spec.model_dump(mode="json")
+
+    await cl.Message(content=f"已加载「{spec.source_description}」，正在生成预览...").send()
+
+    try:
+        interrupted = await _consume_stream(
+            graph.astream(initial_state, config, stream_mode="updates"),
+            config,
+            thread_id,
+        )
+        if not interrupted:
+            final_state = graph.get_state(config).values
+            await display_final_results(final_state)
+    except Exception as e:
+        logger.error(f"预设流程执行失败: {e}", exc_info=True)
+        await display_error(str(e))
+
+
+@cl.action_callback("use_preset")
+async def on_use_preset(action: cl.Action):
+    """使用预设模板。"""
+    await action.remove()
+    try:
+        spec = get_preset(action.payload["name"])
+    except KeyError as e:
+        await display_error(str(e))
+        return
+    thread_id = cl.user_session.get("thread_id")
+    await _run_with_spec(spec, thread_id)
+
+
+@cl.action_callback("use_style")
+async def on_use_style(action: cl.Action):
+    """从样式库加载历史样式。"""
+    await action.remove()
+    spec = get_style(action.payload["style_id"])
+    if spec is None:
+        await display_error("该样式不存在或已被删除")
+        return
+    thread_id = cl.user_session.get("thread_id")
+    await _run_with_spec(spec, thread_id)
 
 
 async def _consume_stream(stream, config, thread_id):

@@ -94,7 +94,7 @@ def build_error_correction_prompt(
 
 
 def build_feedback_parsing_prompt(current_spec_json: str) -> str:
-    """构建用户反馈解析 Prompt — 将自然语言修改转为此结构化指令。"""
+    """构建用户反馈解析 Prompt — 将自然语言修改转为结构化指令。"""
     return f"""你是一个排版参数修改助手。用户将对当前文档模板提出修改意见。
 请将用户的自然语言修改指令转换为结构化的修改列表。
 
@@ -102,22 +102,35 @@ def build_feedback_parsing_prompt(current_spec_json: str) -> str:
 {current_spec_json}
 
 ## 修改指令格式
-请输出一个 JSON 数组，每个元素包含：
-- target_style_id: 要修改的样式ID（如 "Normal", "Heading1"）
-- property_path: 属性路径（如 "font.size_pt", "paragraph_format.line_spacing"）
+输出一个修改列表，每个元素包含：
+- target_style_id: 要修改的目标样式，必须是以下之一：
+  - "Normal"（正文/全局样式）
+  - "Heading1" / "Heading2" / "Heading3"（仅当当前规格中存在该标题样式时）
+  - "Caption"（题注，仅当规格中存在时）
+  - "Reference"（参考文献，仅当规格中存在时）
+  - "TableStyle"（三线表，仅当规格中存在时）
+  - "HeaderFooter"（页眉页脚，仅当规格中存在时）
+  - "PageSetup"（页面设置：页边距、纸张方向）
+- property_path: 相对于该目标的属性路径（如 "font.size_pt"，不要带目标样式前缀）
 - new_value: 新值（字符串形式）
 - reason: 修改理由（简短中文说明）
 
-## 属性路径参考
+## 属性路径参考（相对于目标样式）
 - 字体大小: font.size_pt
 - 中文字体: font.name_east_asian
 - 西文字体: font.name_ascii
 - 加粗: font.bold
+- 斜体: font.italic
+- 颜色: font.color_hex
 - 行距: paragraph_format.line_spacing
 - 首行缩进: paragraph_format.first_line_indent_cm
 - 悬挂缩进: paragraph_format.hanging_indent_cm
-- 对齐方式: paragraph_format.alignment
+- 对齐方式: paragraph_format.alignment（LEFT/CENTER/RIGHT/JUSTIFY）
 - 段前间距: paragraph_format.space_before_pt
 - 段后间距: paragraph_format.space_after_pt
+- 页边距（target 为 PageSetup）: margin_top_cm / margin_bottom_cm / margin_left_cm / margin_right_cm
 
-请仅输出 JSON 数组，不要输出其他内容。"""
+## 注意
+- 用户说"标题"时通常指 Heading1；"正文"指 Normal
+- 不要修改用户没有提到的属性
+- 用户要求与当前值相同时，不要生成该修改项"""

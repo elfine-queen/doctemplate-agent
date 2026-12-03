@@ -1,5 +1,6 @@
 """LangGraph 全流程集成测试 — 验证状态图端到端可运行。"""
 
+import asyncio
 import pytest
 from unittest.mock import patch, MagicMock
 from langgraph.checkpoint.memory import MemorySaver
@@ -34,6 +35,7 @@ def base_state():
         "feedback_round": 0,
         "max_feedback_rounds": 3,
         "preview_path": None,
+        "preview_pdf_path": None,
         "user_feedback_text": None,
         "output_docx_path": None,
         "output_latex_path": None,
@@ -70,13 +72,13 @@ class TestGraphFlow:
         )
 
         with patch(
-            "src.graph.nodes.parse_nl.extract_spec_from_text",
-            return_value=mock_spec,
+            "src.graph.nodes.parse_nl.extract_raw_from_text_async",
+            return_value=mock_spec.model_dump(mode="json"),
         ):
-            final_state = graph.invoke(
+            final_state = asyncio.run(graph.ainvoke(
                 base_state,
                 {"configurable": {"thread_id": "test-thread-1", "interactive": False}},
-            )
+            ))
 
         assert final_state["validated_spec"] is not None
         assert final_state["output_docx_path"] is not None, "应生成 Word 模板"
@@ -90,13 +92,13 @@ class TestGraphFlow:
         )
 
         with patch(
-            "src.graph.nodes.parse_nl.extract_spec_from_text",
-            return_value=mock_spec,
+            "src.graph.nodes.parse_nl.extract_raw_from_text_async",
+            return_value=mock_spec.model_dump(mode="json"),
         ):
-            final_state = graph.invoke(
+            final_state = asyncio.run(graph.ainvoke(
                 base_state,
                 {"configurable": {"thread_id": "test-thread-2", "interactive": False}},
-            )
+            ))
 
         assert final_state["validated_spec"] is not None
 
@@ -112,12 +114,37 @@ class TestGraphFlow:
             "validated_spec": spec,
             "raw_spec_dict": spec.model_dump(mode="json"),
             "input_mode": "docx",  # docx 模式会直接在 validate_spec 通过
+            "uploaded_file_paths": ["dummy.docx"],  # 防止 classify 回退为 text 模式
         }
 
-        final_state = graph.invoke(
+        final_state = asyncio.run(graph.ainvoke(
             state_with_spec,
             {"configurable": {"thread_id": "test-thread-3", "interactive": False}},
-        )
+        ))
+
+        assert final_state["output_docx_path"] is not None
+        assert final_state["output_latex_path"] is not None
+
+    def test_preset_mode_skips_parsing(self, graph, base_state):
+        """preset 模式（预设/样式库直达）：跳过解析节点，不调用 LLM。"""
+        from src.engine.presets import get_preset
+        spec = get_preset("学位论文")
+
+        state_with_spec = {
+            **base_state,
+            "validated_spec": spec,
+            "raw_spec_dict": spec.model_dump(mode="json"),
+        }
+
+        # parse 节点若被误触发（真实 LLM 调用），直接失败暴露问题
+        with patch(
+            "src.graph.nodes.parse_nl.extract_raw_from_text_async",
+            side_effect=AssertionError("preset 模式不应触发 LLM 解析"),
+        ):
+            final_state = asyncio.run(graph.ainvoke(
+                state_with_spec,
+                {"configurable": {"thread_id": "test-thread-4", "interactive": False}},
+            ))
 
         assert final_state["output_docx_path"] is not None
         assert final_state["output_latex_path"] is not None

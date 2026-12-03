@@ -1,8 +1,8 @@
 """RAG 检索器 — 根据用户查询检索相关排版规范片段。
 
-使用两级检索策略：
-1. 优先使用 ChromaDB 向量检索（需要可用的嵌入模型）
-2. 否则使用纯 Python TF-IDF 关键词检索（无外部依赖）
+双模检索策略：
+1. 优先使用 ChromaDB 向量检索（字符 N-gram 嵌入，离线可用）
+2. Chroma 不可用时降级为纯 Python TF-IDF 关键词检索
 """
 
 import logging
@@ -108,7 +108,7 @@ def retrieve_relevant_standards(
 ) -> str:
     """根据用户查询检索相关排版规范。
 
-    使用 TF-IDF 关键词匹配，对中文排版术语有良好的检索效果。
+    优先 ChromaDB 向量检索，失败时降级 TF-IDF 关键词检索。
 
     Args:
         query: 用户输入或排版要求文本
@@ -120,6 +120,51 @@ def retrieve_relevant_standards(
     if not query.strip():
         return ""
 
+    result = _retrieve_via_chroma(query, top_k)
+    if result is not None:
+        return result
+    return _retrieve_via_tfidf(query, top_k)
+
+
+def _retrieve_via_chroma(query: str, top_k: int) -> Optional[str]:
+    """ChromaDB 向量检索。任何环节失败返回 None（调用方降级 TF-IDF）。"""
+    try:
+        from src.rag.vector_store import get_collection, ensure_knowledge_ingested
+
+        if ensure_knowledge_ingested() == 0:
+            return None
+
+        collection = get_collection()
+        res = collection.query(query_texts=[query], n_results=top_k)
+
+        docs = (res.get("documents") or [[]])[0]
+        metas = (res.get("metadatas") or [[]])[0]
+        distances = (res.get("distances") or [[]])[0]
+
+        if not docs:
+            logger.info("Chroma 检索未找到相关结果，查询: %s", query[:80])
+            return ""
+
+        parts = []
+        for doc, meta, dist in zip(docs, metas, distances):
+            meta = meta or {}
+            source = meta.get("source", "未知")
+            section = meta.get("section", "")
+            # cosine 距离 → 相关度（0~1）
+            relevance = max(0.0, 1.0 - float(dist))
+            header = f"【来源：{source}】{section}（相关度: {relevance:.2f}）"
+            parts.append(f"### {header}\n\n{doc}")
+
+        logger.info("Chroma 检索到 %d 个相关片段", len(parts))
+        return "\n\n---\n\n".join(parts)
+
+    except Exception as e:
+        logger.info("Chroma 检索不可用 (%s)，降级 TF-IDF", e)
+        return None
+
+
+def _retrieve_via_tfidf(query: str, top_k: int) -> str:
+    """TF-IDF 关键词检索（无外部依赖的兜底通道）。"""
     chunks = _get_chunks()
     if not chunks:
         logger.warning("知识库为空，无法检索")
@@ -128,7 +173,6 @@ def retrieve_relevant_standards(
     num_docs = len(chunks)
     doc_freq = _build_doc_freq(chunks)
 
-    # 对每个分块评分
     scored = []
     for chunk in chunks:
         s = _compute_tf_idf_score(query, chunk["content"], doc_freq, num_docs)
@@ -144,12 +188,11 @@ def retrieve_relevant_standards(
     top = scored[:top_k]
 
     logger.info(
-        "RAG 检索到 %d 个相关片段，分数: %s",
+        "TF-IDF 检索到 %d 个相关片段，分数: %s",
         len(top),
         [f"{s:.4f}" for s, _ in top],
     )
 
-    # 拼接结果
     parts = []
     for score, chunk in top:
         meta = chunk.get("metadata", {})
